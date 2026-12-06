@@ -1,0 +1,255 @@
+{
+  "name": "Formulario de contacto a Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Formulario de contacto\n\nRecibe el formulario de una página web, valida los datos, guarda el contacto en Google Sheets y avisa por correo.\n\n**Desde la página:** `POST` con JSON `{nombre, correo, telefono, mensaje}` a la URL del webhook.\n\n**Configura:** Google Sheets (hoja con columnas fecha, nombre, correo, telefono, mensaje, origen) y Gmail.",
+        "height": 330,
+        "width": 400,
+        "color": 4
+      },
+      "id": "726c3728-2cf9-5992-bc98-d159795d4a2f",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "contacto",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "28f1b3c5-6edd-5051-b8f5-27c16a4a88dc",
+      "name": "Formulario web",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "b7e78e15-8418-5ff6-8479-99abb83a266f"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Limpia y valida lo que llega del formulario de la página web\nconst d = $input.first().json.body ?? {};\nconst nombre = String(d.nombre ?? '').trim();\nconst correo = String(d.correo ?? '').trim().toLowerCase();\nconst telefono = String(d.telefono ?? '').replace(/[\\s-]/g, '');\nconst mensaje = String(d.mensaje ?? '').trim().slice(0, 2000);\n\nconst errores = [];\nif (nombre.length < 3) errores.push('nombre');\nif (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(correo) && !/^(\\+593|0)9\\d{8}$/.test(telefono)) errores.push('correo o celular');\nif (mensaje.length < 5) errores.push('mensaje');\n\nreturn [{ json: {\n  valido: errores.length === 0, errores,\n  fecha: $now.setZone('America/Guayaquil').toFormat('yyyy-LL-dd HH:mm'),\n  nombre, correo, telefono, mensaje,\n  origen: String(d.origen ?? 'web')\n} }];"
+      },
+      "id": "069f9dd4-bb16-578a-b4fc-dc3154e238ac",
+      "name": "Validar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "12d16665-93ac-5bbe-9919-83d8075931ff",
+              "leftValue": "={{ $json.valido }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "99d00d63-4aaa-54f5-bcd0-28d3b39f03ec",
+      "name": "¿Datos completos?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        400,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Contactos",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "fecha": "={{ $json.fecha }}",
+            "nombre": "={{ $json.nombre }}",
+            "correo": "={{ $json.correo }}",
+            "telefono": "={{ $json.telefono }}",
+            "mensaje": "={{ $json.mensaje }}",
+            "origen": "={{ $json.origen }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "252692a8-e304-58e6-84d7-022e5462c1ee",
+      "name": "Guardar en la hoja",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        620,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "tu-correo@ejemplo.com",
+        "subject": "=Nuevo contacto: {{ $('Validar').item.json.nombre }}",
+        "emailType": "text",
+        "message": "={{ $('Validar').item.json.nombre }} escribió desde {{ $('Validar').item.json.origen }}:\n\n{{ $('Validar').item.json.mensaje }}\n\nCorreo: {{ $('Validar').item.json.correo || '-' }}\nCelular: {{ $('Validar').item.json.telefono || '-' }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "217d294f-3b19-5686-a5d7-d9841522d17e",
+      "name": "Avisarme por correo",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        840,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, mensaje: 'Gracias, te escribo pronto.' } }}",
+        "options": {}
+      },
+      "id": "5dfa4986-cafb-5bb1-825e-965aa5292bde",
+      "name": "Gracias",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1060,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, faltan: $json.errores } }}",
+        "options": {
+          "responseCode": 422
+        }
+      },
+      "id": "c7fa9d15-994f-5e67-ba1c-c31fce116de8",
+      "name": "Faltan datos",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        620,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Formulario web": {
+      "main": [
+        [
+          {
+            "node": "Validar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar": {
+      "main": [
+        [
+          {
+            "node": "¿Datos completos?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Datos completos?": {
+      "main": [
+        [
+          {
+            "node": "Guardar en la hoja",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Faltan datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar en la hoja": {
+      "main": [
+        [
+          {
+            "node": "Avisarme por correo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avisarme por correo": {
+      "main": [
+        [
+          {
+            "node": "Gracias",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Guayaquil"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "web"
+    },
+    {
+      "name": "leads"
+    }
+  ]
+}

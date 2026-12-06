@@ -1,0 +1,282 @@
+{
+  "name": "Recordatorios de citas por WhatsApp",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Recordatorios de citas\n\nTodos los días a las 18:00 busca las citas confirmadas de mañana en **Agenda** y le escribe a cada paciente por WhatsApp.\n\n**Configura:** la clave del panel en *Datos* (mejor en una credencial) y la credencial de WhatsApp.\n\nFuera de la ventana de 24 horas, WhatsApp exige una plantilla aprobada: cambia el envío a *Send Template* con tu plantilla.",
+        "height": 340,
+        "width": 400,
+        "color": 4
+      },
+      "id": "b8b28c53-81f3-59f2-a5e1-7326b0989f71",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 18 * * *"
+            }
+          ]
+        }
+      },
+      "id": "63c6b2f6-bcde-5e06-b536-d1d9d9247973",
+      "name": "Todos los días 18:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4808c6c6-ca57-53bf-930e-70e3fe211b07",
+              "name": "agenda",
+              "value": "https://agenda-29o.pages.dev",
+              "type": "string"
+            },
+            {
+              "id": "e4bbde93-77ce-5742-999c-fe95705d91e7",
+              "name": "clave",
+              "value": "demo2026",
+              "type": "string"
+            },
+            {
+              "id": "11cf975a-59cb-538b-b433-44b765908f35",
+              "name": "manana",
+              "value": "={{ $now.setZone('America/Guayaquil').plus({days: 1}).toISODate() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cd39eedb-c818-53d4-9505-2e53910a7189",
+      "name": "Datos",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.agenda }}/api/admin/login",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ clave: $json.clave }) }}",
+        "options": {}
+      },
+      "id": "0c7bbf0b-d3bd-5ce4-bc66-5358145b6354",
+      "name": "Iniciar sesión",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        400,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Datos').item.json.agenda }}/api/admin/agenda",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "desde",
+              "value": "={{ $('Datos').item.json.manana }}"
+            },
+            {
+              "name": "hasta",
+              "value": "={{ $('Datos').item.json.manana }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "=Bearer {{ $json.token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "81b518a8-fb33-52c6-8a9a-9416560092d4",
+      "name": "Citas de mañana",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "citas",
+        "options": {}
+      },
+      "id": "0ddca0f3-98d0-53db-bafb-d7ac474327cb",
+      "name": "Una por cita",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "61ddbfb5-c750-5b35-a05c-fddee3374e59",
+              "leftValue": "={{ $json.estado }}",
+              "rightValue": "confirmada",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3062ad9d-8812-5b1e-8252-b4a7ae2b5a17",
+      "name": "Solo confirmadas",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1000,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "TU_PHONE_NUMBER_ID",
+        "recipientPhoneNumber": "={{ $json.whatsapp }}",
+        "textBody": "=Hola {{ $json.nombre.split(' ')[0] }}, te recordamos tu cita de {{ $json.servicio }} mañana a las {{ $json.inicio }}. Si no puedes asistir, puedes cancelarla con tu código {{ $json.codigo }} o responder este mensaje.",
+        "additionalFields": {}
+      },
+      "id": "371311d6-5a4f-5d1d-aab0-d2408705169b",
+      "name": "Escribir al paciente",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Todos los días 18:00": {
+      "main": [
+        [
+          {
+            "node": "Datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Datos": {
+      "main": [
+        [
+          {
+            "node": "Iniciar sesión",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Iniciar sesión": {
+      "main": [
+        [
+          {
+            "node": "Citas de mañana",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Citas de mañana": {
+      "main": [
+        [
+          {
+            "node": "Una por cita",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Una por cita": {
+      "main": [
+        [
+          {
+            "node": "Solo confirmadas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Solo confirmadas": {
+      "main": [
+        [
+          {
+            "node": "Escribir al paciente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Guayaquil"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "whatsapp"
+    },
+    {
+      "name": "citas"
+    },
+    {
+      "name": "programado"
+    }
+  ]
+}

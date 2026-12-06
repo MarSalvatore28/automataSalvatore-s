@@ -1,0 +1,23 @@
+name: Revisión de flujos
+on:
+  push:
+    paths: ['n8n/**', '.github/workflows/n8n.yml']
+  pull_request:
+    paths: ['n8n/**', '.github/workflows/n8n.yml']
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: n8n
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Los JSON están al día con el generador
+        run: python scripts/generar.py && git diff --exit-code flujos/
+      - run: npm test

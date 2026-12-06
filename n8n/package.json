@@ -1,0 +1,10 @@
+{
+  "name": "automata-n8n",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "generar": "python scripts/generar.py",
+    "revisar": "node scripts/revisar.mjs"
+  }
+}

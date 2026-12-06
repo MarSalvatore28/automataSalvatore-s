@@ -1,0 +1,271 @@
+{
+  "name": "Estado de un comprobante en el SRI",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Estado de un comprobante en el SRI\n\nRecibe una clave de acceso, revisa su dígito verificador y consulta al web service público del SRI si el comprobante está **AUTORIZADO**. Elige solo el ambiente (pruebas o producción) según la clave.\n\n`GET /webhook/sri?clave=...`\n\nNo necesita credenciales. Útil para validar facturas de proveedores antes de registrarlas.",
+        "height": 330,
+        "width": 400,
+        "color": 4
+      },
+      "id": "321f74d0-dfde-55d2-9c4e-ed781f94c2f8",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "path": "sri",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "c55b18a7-cb61-5456-bc16-33f80882d00e",
+      "name": "Consulta",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "7ef71180-2026-5390-8f61-850269370f1c"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Revisa la clave de acceso (49 dígitos, módulo 11) antes de consultar al SRI\nconst clave = String($input.first().json.query?.clave ?? $input.first().json.body?.clave ?? '').replace(/\\D/g, '');\nif (clave.length !== 49) return [{ json: { valida: false, error: 'La clave de acceso tiene 49 dígitos', clave } }];\n\nlet suma = 0, peso = 2;\nfor (let i = 47; i >= 0; i--) { suma += Number(clave[i]) * peso; peso = peso === 7 ? 2 : peso + 1; }\nlet digito = 11 - (suma % 11);\nif (digito === 11) digito = 0;\nif (digito === 10) digito = 1;\nif (digito !== Number(clave[48])) return [{ json: { valida: false, error: 'El dígito verificador no coincide', clave } }];\n\nconst pruebas = clave[23] === '1';\nreturn [{ json: {\n  valida: true, clave,\n  ambiente: pruebas ? 'pruebas' : 'producción',\n  url: `https://${pruebas ? 'celcer' : 'cel'}.sri.gob.ec/comprobantes-electronicos-ws/AutorizacionComprobantesOffline`,\n  ruc: clave.slice(10, 23),\n  numero: `${clave.slice(24, 27)}-${clave.slice(27, 30)}-${clave.slice(30, 39)}`\n} }];"
+      },
+      "id": "f7ea38ec-c302-518d-aa91-e6280019f60b",
+      "name": "Revisar la clave",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2227c4cb-7417-5d89-ae6c-23145889c9f5",
+              "leftValue": "={{ $json.valida }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9d8adc7f-e15c-5463-b9ae-e4a345964ef1",
+      "name": "¿Clave válida?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        400,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "SOAPAction",
+              "value": "\"\""
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "text/xml; charset=utf-8",
+        "body": "=<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:ec=\"http://ec.gob.sri.ws.autorizacion\">\n  <soapenv:Header/>\n  <soapenv:Body>\n    <ec:autorizacionComprobante>\n      <claveAccesoComprobante>{{ $json.clave }}</claveAccesoComprobante>\n    </ec:autorizacionComprobante>\n  </soapenv:Body>\n</soapenv:Envelope>",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "id": "c79f8e3e-bedf-579b-abc0-e1bf40e61803",
+      "name": "Preguntar al SRI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        620,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "explicitArray": false,
+          "ignoreAttrs": true
+        }
+      },
+      "id": "d8fd8e0c-c042-5bf4-9fe4-5bd1c2a68be1",
+      "name": "Leer XML",
+      "type": "n8n-nodes-base.xml",
+      "typeVersion": 1,
+      "position": [
+        820,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Busca la autorización dentro de la respuesta SOAP, sin depender de los prefijos de los namespaces\nconst buscar = (o, clave) => {\n  if (!o || typeof o !== 'object') return undefined;\n  for (const [k, v] of Object.entries(o)) {\n    if (k.split(':').pop() === clave) return v;\n    const r = buscar(v, clave);\n    if (r !== undefined) return r;\n  }\n};\nconst r = $input.first().json;\nlet aut = buscar(r, 'autorizacion');\nif (Array.isArray(aut)) aut = aut[0];\nconst previo = $('Revisar la clave').first().json;\nif (!aut) return [{ json: { clave: previo.clave, estado: 'NO ENCONTRADO', mensaje: 'El SRI no tiene registrado este comprobante' } }];\nconst mensajes = [].concat(buscar(aut, 'mensaje') ?? []).map(m => m.mensaje ?? m).filter(m => typeof m === 'string');\nreturn [{ json: {\n  clave: previo.clave, ambiente: previo.ambiente, ruc: previo.ruc, numero: previo.numero,\n  estado: aut.estado, fechaAutorizacion: aut.fechaAutorizacion ?? null, mensajes\n} }];"
+      },
+      "id": "3affd632-b34a-5492-9e27-9b5ee5687cd2",
+      "name": "Resumir",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1020,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "bed4ca34-a0cf-5da6-86be-074f933bace3",
+      "name": "Responder estado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1220,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { estado: 'CLAVE INVÁLIDA', error: $json.error } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "047aef2c-5920-53ae-9d1c-480b9688da5a",
+      "name": "Clave con error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        620,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Consulta": {
+      "main": [
+        [
+          {
+            "node": "Revisar la clave",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Revisar la clave": {
+      "main": [
+        [
+          {
+            "node": "¿Clave válida?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Clave válida?": {
+      "main": [
+        [
+          {
+            "node": "Preguntar al SRI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Clave con error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preguntar al SRI": {
+      "main": [
+        [
+          {
+            "node": "Leer XML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer XML": {
+      "main": [
+        [
+          {
+            "node": "Resumir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumir": {
+      "main": [
+        [
+          {
+            "node": "Responder estado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Guayaquil"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "sri"
+    },
+    {
+      "name": "facturacion"
+    }
+  ]
+}

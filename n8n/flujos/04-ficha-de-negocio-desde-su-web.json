@@ -1,0 +1,325 @@
+{
+  "name": "Ficha de un negocio desde su página web",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Ficha de un negocio desde su página web\n\nPegas la URL de un negocio y el flujo lee su página, extrae los datos con IA (servicios, horario, teléfono, dirección) y los guarda en PostgreSQL. Sirve para cargar la información que un chatbot necesita para responder.\n\n**Configura:** OpenAI y PostgreSQL (tabla `negocios`).",
+        "height": 320,
+        "width": 400,
+        "color": 4
+      },
+      "id": "c216181f-322c-5b71-b6a9-5233a576145e",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Cargar un negocio",
+        "formDescription": "Pega la dirección de la página web del negocio.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "URL",
+              "placeholder": "https://",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "200e3379-2973-527b-9437-ad2a7f6d93d4",
+      "name": "URL del negocio",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "017eab8b-19d3-515a-ae5b-e7bac13b53dc"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.URL }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "11400610-e2c4-5ab3-8227-568d83911f97",
+      "name": "Descargar la página",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "dataPropertyName": "data",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "titulo",
+              "cssSelector": "title"
+            },
+            {
+              "key": "descripcion",
+              "cssSelector": "meta[name=description]",
+              "returnValue": "attribute",
+              "attribute": "content"
+            },
+            {
+              "key": "texto",
+              "cssSelector": "body",
+              "skipSelectors": "script, style, noscript, svg"
+            }
+          ]
+        },
+        "options": {
+          "trimValues": true,
+          "cleanUpText": true
+        }
+      },
+      "id": "772ae048-b84e-5568-ba35-8d792b799da7",
+      "name": "Leer el contenido",
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        400,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "text": "=Título: {{ $json.titulo }}\nDescripción: {{ $json.descripcion }}\n\n{{ $json.texto.slice(0, 12000) }}",
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"nombre\": {\n      \"type\": \"string\"\n    },\n    \"rubro\": {\n      \"type\": \"string\"\n    },\n    \"resumen\": {\n      \"type\": \"string\",\n      \"description\": \"dos frases\"\n    },\n    \"servicios\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\"\n      }\n    },\n    \"horario\": {\n      \"type\": \"string\"\n    },\n    \"telefono\": {\n      \"type\": \"string\"\n    },\n    \"whatsapp\": {\n      \"type\": \"string\"\n    },\n    \"direccion\": {\n      \"type\": \"string\"\n    },\n    \"ciudad\": {\n      \"type\": \"string\"\n    }\n  },\n  \"required\": [\n    \"nombre\",\n    \"resumen\"\n  ]\n}",
+        "options": {
+          "systemPromptTemplate": "Extrae solo datos que aparezcan en el texto. Si un dato no está, déjalo vacío. No inventes."
+        }
+      },
+      "id": "b9eab3af-2966-5f5f-8706-c30f361e68be",
+      "name": "Extraer datos",
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1,
+      "position": [
+        620,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "options": {
+          "temperature": 0
+        }
+      },
+      "id": "a1920649-e5d7-510a-965b-c90edc4b566b",
+      "name": "Modelo",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        620,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "119a9114-5317-5539-8bf2-fc245309abfe",
+              "name": "url",
+              "value": "={{ $('URL del negocio').item.json.URL }}",
+              "type": "string"
+            },
+            {
+              "id": "8137bfb0-b0f3-5aaa-a084-870bfefcfaa7",
+              "name": "nombre",
+              "value": "={{ $json.output.nombre }}",
+              "type": "string"
+            },
+            {
+              "id": "494957c1-8bf2-5975-ab41-f0ed63d300ec",
+              "name": "rubro",
+              "value": "={{ $json.output.rubro }}",
+              "type": "string"
+            },
+            {
+              "id": "1587bc6b-f2c1-5381-a9b3-bf265e74f883",
+              "name": "resumen",
+              "value": "={{ $json.output.resumen }}",
+              "type": "string"
+            },
+            {
+              "id": "9b6ac713-779d-5370-b790-3fa1623df185",
+              "name": "servicios",
+              "value": "={{ ($json.output.servicios || []).join(', ') }}",
+              "type": "string"
+            },
+            {
+              "id": "e81f4d5a-7b4b-5a8b-8639-a965dcf9b5ee",
+              "name": "horario",
+              "value": "={{ $json.output.horario }}",
+              "type": "string"
+            },
+            {
+              "id": "bdf0f4b9-b8de-5fb5-96c8-f86e2ce45745",
+              "name": "telefono",
+              "value": "={{ $json.output.whatsapp || $json.output.telefono }}",
+              "type": "string"
+            },
+            {
+              "id": "01d5d138-0fb4-55b8-9173-59ca4d49dcf7",
+              "name": "direccion",
+              "value": "={{ [$json.output.direccion, $json.output.ciudad].filter(Boolean).join(', ') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "35d67845-1598-56a3-914c-caebac397877",
+      "name": "Preparar fila",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        860,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "schema": {
+          "__rl": true,
+          "value": "public",
+          "mode": "list"
+        },
+        "table": {
+          "__rl": true,
+          "value": "negocios",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "url"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "1bb6b803-1b7a-5c8f-bbf7-f48b690e26b3",
+      "name": "Guardar negocio",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1080,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "URL del negocio": {
+      "main": [
+        [
+          {
+            "node": "Descargar la página",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descargar la página": {
+      "main": [
+        [
+          {
+            "node": "Leer el contenido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer el contenido": {
+      "main": [
+        [
+          {
+            "node": "Extraer datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer datos": {
+      "main": [
+        [
+          {
+            "node": "Preparar fila",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar fila": {
+      "main": [
+        [
+          {
+            "node": "Guardar negocio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelo": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Extraer datos",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Guayaquil"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "ia"
+    },
+    {
+      "name": "scraping"
+    }
+  ]
+}
